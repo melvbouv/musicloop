@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, createContext, useContext } from 'react';
 import './App.css';
 
 const API = '/api';
@@ -7,16 +7,83 @@ const KEYS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B',
                'Cm', 'C#m', 'Dm', 'D#m', 'Em', 'Fm', 'F#m', 'Gm', 'G#m', 'Am', 'A#m', 'Bm'];
 const GENRES = ['Hip-Hop', 'Pop', 'Rock', 'Jazz', 'Electronic', 'R&B', 'Classical', 'Country', 'Metal', 'Other'];
 
+// ── Auth context ──────────────────────────────────────────────────────────────
+
+const AuthContext = createContext(null);
+
+function useAuth() { return useContext(AuthContext); }
+
+function AuthProvider({ children }) {
+  const [user, setUser] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('ml_user')); } catch { return null; }
+  });
+
+  const login = async (username) => {
+    const res  = await fetch(`${API}/users`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Login failed');
+    localStorage.setItem('ml_user', JSON.stringify(data));
+    setUser(data);
+    return data;
+  };
+
+  const logout = () => {
+    localStorage.removeItem('ml_user');
+    setUser(null);
+  };
+
+  return <AuthContext.Provider value={{ user, login, logout }}>{children}</AuthContext.Provider>;
+}
+
+// ── Login gate ────────────────────────────────────────────────────────────────
+
+function LoginScreen() {
+  const { login } = useAuth();
+  const [username, setUsername] = useState('');
+  const [error, setError]       = useState('');
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!username.trim()) return;
+    try { await login(username.trim()); }
+    catch (err) { setError(err.message); }
+  };
+
+  return (
+    <div className="login-screen">
+      <h1>🎵 MusicLoop</h1>
+      <p>Pick a username to get started</p>
+      <form onSubmit={handleSubmit}>
+        {error && <div className="error">{error}</div>}
+        <input
+          value={username}
+          onChange={e => setUsername(e.target.value)}
+          placeholder="your_username"
+          autoFocus
+        />
+        <button type="submit">Enter</button>
+      </form>
+    </div>
+  );
+}
+
+// ── Upload form ───────────────────────────────────────────────────────────────
+
 function UploadForm({ onUploaded }) {
-  const [file, setFile] = useState(null);
-  const [title, setTitle] = useState('');
-  const [bpm, setBpm] = useState('');
-  const [key, setKey] = useState('');
+  const { user } = useAuth();
+  const [file, setFile]             = useState(null);
+  const [title, setTitle]           = useState('');
+  const [bpm, setBpm]               = useState('');
+  const [key, setKey]               = useState('');
   const [instruments, setInstruments] = useState('');
-  const [genre, setGenre] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [preview, setPreview] = useState(null);
+  const [genre, setGenre]           = useState('');
+  const [loading, setLoading]       = useState(false);
+  const [error, setError]           = useState('');
+  const [preview, setPreview]       = useState(null);
 
   const handleFile = (e) => {
     const f = e.target.files[0];
@@ -37,8 +104,9 @@ function UploadForm({ onUploaded }) {
     fd.append('key', key);
     fd.append('instruments', instruments);
     fd.append('genre', genre);
+    if (user) fd.append('authorId', user.id);
     try {
-      const res = await fetch(`${API}/posts`, { method: 'POST', body: fd });
+      const res  = await fetch(`${API}/posts`, { method: 'POST', body: fd });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Upload failed');
       onUploaded(data);
@@ -56,12 +124,10 @@ function UploadForm({ onUploaded }) {
       <h2>Upload a Loop</h2>
       {error && <div className="error">{error}</div>}
 
-      <label>Video (≤60s)
+      <label>Video (≤200 MB)
         <input type="file" accept="video/*" onChange={handleFile} required />
       </label>
-      {preview && (
-        <video className="preview" src={preview} controls muted />
-      )}
+      {preview && <video className="preview" src={preview} controls muted />}
 
       <label>Title
         <input value={title} onChange={e => setTitle(e.target.value)} placeholder="My loop" />
@@ -98,20 +164,161 @@ function UploadForm({ onUploaded }) {
   );
 }
 
+// ── Metadata badge ────────────────────────────────────────────────────────────
+
 function MetadataBadge({ meta }) {
   return (
     <div className="metadata">
       <span className="badge bpm">{meta.bpm} BPM</span>
       <span className="badge key">{meta.key}</span>
       <span className="badge genre">{meta.genre}</span>
-      {meta.instruments.map(i => (
-        <span key={i} className="badge instrument">{i}</span>
-      ))}
+      {meta.instruments.map(i => <span key={i} className="badge instrument">{i}</span>)}
     </div>
   );
 }
 
-function PostCard({ post }) {
+// ── Follow button ─────────────────────────────────────────────────────────────
+
+function FollowButton({ targetUserId }) {
+  const { user } = useAuth();
+  const [state, setState] = useState({ following: false, followerCount: 0, loaded: false });
+
+  useEffect(() => {
+    if (!user || !targetUserId || user.id === targetUserId) return;
+    fetch(`${API}/follows/status?followerId=${user.id}&followeeId=${targetUserId}`)
+      .then(r => r.json())
+      .then(d => setState({ following: d.following, followerCount: d.followerCount, loaded: true }));
+  }, [user, targetUserId]);
+
+  if (!user || !targetUserId || user.id === targetUserId) return null;
+  if (!state.loaded) return null;
+
+  const toggle = async () => {
+    const method = state.following ? 'DELETE' : 'POST';
+    const res = await fetch(`${API}/follows`, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ followerId: user.id, followeeId: targetUserId }),
+    });
+    const data = await res.json();
+    setState({ following: data.following, followerCount: data.followerCount, loaded: true });
+  };
+
+  return (
+    <button className={`follow-btn${state.following ? ' following' : ''}`} onClick={toggle}>
+      {state.following ? 'Following' : 'Follow'}
+    </button>
+  );
+}
+
+// ── Like button ───────────────────────────────────────────────────────────────
+
+function LikeButton({ postId }) {
+  const { user } = useAuth();
+  const [state, setState] = useState({ liked: false, likeCount: 0 });
+
+  useEffect(() => {
+    const qs = user ? `?userId=${user.id}` : '';
+    fetch(`${API}/posts/${postId}/likes${qs}`)
+      .then(r => r.json())
+      .then(d => setState({ liked: d.liked, likeCount: d.likeCount }));
+  }, [postId, user]);
+
+  const toggle = async () => {
+    if (!user) return;
+    const method = state.liked ? 'DELETE' : 'POST';
+    const res = await fetch(`${API}/posts/${postId}/likes`, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId: user.id }),
+    });
+    const data = await res.json();
+    setState({ liked: data.liked, likeCount: data.likeCount });
+  };
+
+  return (
+    <button className={`social-btn like-btn${state.liked ? ' active' : ''}`} onClick={toggle}>
+      ♥ {state.likeCount}
+    </button>
+  );
+}
+
+// ── Comments ──────────────────────────────────────────────────────────────────
+
+function Comments({ postId }) {
+  const { user } = useAuth();
+  const [comments, setComments] = useState([]);
+  const [text, setText]         = useState('');
+  const [open, setOpen]         = useState(false);
+
+  const load = () =>
+    fetch(`${API}/posts/${postId}/comments`)
+      .then(r => r.json())
+      .then(setComments);
+
+  useEffect(() => { if (open) load(); }, [open, postId]);
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!user || !text.trim()) return;
+    const res = await fetch(`${API}/posts/${postId}/comments`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId: user.id, text }),
+    });
+    if (res.ok) {
+      const c = await res.json();
+      setComments(prev => [...prev, c]);
+      setText('');
+    }
+  };
+
+  const del = async (id) => {
+    if (!user) return;
+    await fetch(`${API}/comments/${id}`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId: user.id }),
+    });
+    setComments(prev => prev.filter(c => c.id !== id));
+  };
+
+  return (
+    <div className="comments-section">
+      <button className="social-btn comment-toggle" onClick={() => setOpen(o => !o)}>
+        💬 {open ? 'Hide' : 'Comments'}
+      </button>
+      {open && (
+        <div className="comments-body">
+          {comments.length === 0 && <p className="no-comments">No comments yet.</p>}
+          {comments.map(c => (
+            <div key={c.id} className="comment">
+              <span className="comment-author">{c.username}</span>
+              <span className="comment-text">{c.text}</span>
+              {user && user.id === c.userId && (
+                <button className="del-comment" onClick={() => del(c.id)}>×</button>
+              )}
+            </div>
+          ))}
+          {user && (
+            <form className="comment-form" onSubmit={submit}>
+              <input
+                value={text}
+                onChange={e => setText(e.target.value)}
+                placeholder="Add a comment…"
+              />
+              <button type="submit">Post</button>
+            </form>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Post card ─────────────────────────────────────────────────────────────────
+
+function PostCard({ post, onAuthorClick }) {
   const videoRef = useRef(null);
   const [playing, setPlaying] = useState(false);
 
@@ -119,7 +326,7 @@ function PostCard({ post }) {
     const v = videoRef.current;
     if (!v) return;
     if (v.paused) { v.play(); setPlaying(true); }
-    else { v.pause(); setPlaying(false); }
+    else          { v.pause(); setPlaying(false); }
   };
 
   const videoSrc = `http://localhost:4000/uploads/${post.videoFile}`;
@@ -127,31 +334,90 @@ function PostCard({ post }) {
   return (
     <div className="post-card">
       <div className="video-wrap" onClick={toggle}>
-        <video
-          ref={videoRef}
-          src={videoSrc}
-          loop
-          playsInline
-          onEnded={() => setPlaying(false)}
-        />
+        <video ref={videoRef} src={videoSrc} loop playsInline onEnded={() => setPlaying(false)} />
         {!playing && <div className="play-overlay">▶</div>}
       </div>
       <div className="post-info">
-        <h3>{post.title}</h3>
+        <div className="post-header">
+          <h3>{post.title}</h3>
+          {post.authorId && (
+            <div className="post-author-row">
+              <button className="author-link" onClick={() => onAuthorClick(post.authorId)}>
+                @{post.authorUsername || post.authorId.slice(0, 8)}
+              </button>
+              <FollowButton targetUserId={post.authorId} />
+            </div>
+          )}
+        </div>
         <MetadataBadge meta={post.metadata} />
         <p className="ts">{new Date(post.createdAt).toLocaleString()}</p>
+        <div className="social-row">
+          <LikeButton postId={post.id} />
+          <Comments postId={post.id} />
+        </div>
       </div>
     </div>
   );
 }
 
-export default function App() {
-  const [posts, setPosts] = useState([]);
-  const [view, setView] = useState('feed'); // 'feed' | 'upload'
+// ── Profile view ──────────────────────────────────────────────────────────────
+
+function ProfileView({ userId, onBack }) {
+  const { user: me } = useAuth();
+  const [profile, setProfile] = useState(null);
+  const [posts, setPosts]     = useState([]);
+
+  useEffect(() => {
+    fetch(`${API}/users/${userId}`).then(r => r.json()).then(p => {
+      setProfile(p);
+      if (p.postIds && p.postIds.length > 0) {
+        fetch(`${API}/posts`).then(r => r.json()).then(all => {
+          setPosts(all.filter(post => p.postIds.includes(post.id)));
+        });
+      }
+    });
+  }, [userId]);
+
+  if (!profile) return <div className="profile-loading">Loading…</div>;
+
+  return (
+    <div className="profile-view">
+      <button className="back-btn" onClick={onBack}>← Back</button>
+      <div className="profile-header">
+        <div className="profile-avatar">{profile.username[0].toUpperCase()}</div>
+        <div>
+          <h2>@{profile.username}</h2>
+          <div className="profile-stats">
+            <span><strong>{profile.followerCount}</strong> followers</span>
+            <span><strong>{profile.followingCount}</strong> following</span>
+            <span><strong>{posts.length}</strong> posts</span>
+          </div>
+          {me && me.id !== userId && <FollowButton targetUserId={userId} />}
+        </div>
+      </div>
+      <div className="feed">
+        {posts.length === 0 && <p className="empty">No posts yet.</p>}
+        {posts.map(p => (
+          <PostCard key={p.id} post={{ ...p, authorUsername: profile.username }} onAuthorClick={() => {}} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ── App ───────────────────────────────────────────────────────────────────────
+
+function MainApp() {
+  const { user, logout } = useAuth();
+  const [posts, setPosts]         = useState([]);
+  const [view, setView]           = useState('feed'); // 'feed' | 'upload' | 'profile'
+  const [profileId, setProfileId] = useState(null);
 
   const fetchPosts = async () => {
-    const res = await fetch(`${API}/posts`);
+    const res  = await fetch(`${API}/posts`);
     const data = await res.json();
+    // Enrich posts with author username
+    const users = await fetch(`${API}/users/batch-noop`).catch(() => null);
     setPosts(data);
   };
 
@@ -162,6 +428,11 @@ export default function App() {
     setView('feed');
   };
 
+  const openProfile = (userId) => {
+    setProfileId(userId);
+    setView('profile');
+  };
+
   return (
     <div className="app">
       <header>
@@ -169,19 +440,36 @@ export default function App() {
         <nav>
           <button className={view === 'feed' ? 'active' : ''} onClick={() => setView('feed')}>Feed</button>
           <button className={view === 'upload' ? 'active' : ''} onClick={() => setView('upload')}>+ Upload</button>
+          <button onClick={() => { user && openProfile(user.id); }}>@{user?.username}</button>
+          <button onClick={logout} className="logout-btn">Out</button>
         </nav>
       </header>
 
       <main>
-        {view === 'upload' ? (
-          <UploadForm onUploaded={handleUploaded} />
-        ) : (
+        {view === 'upload' && <UploadForm onUploaded={handleUploaded} />}
+        {view === 'profile' && profileId && (
+          <ProfileView userId={profileId} onBack={() => setView('feed')} />
+        )}
+        {view === 'feed' && (
           <div className="feed">
             {posts.length === 0 && <p className="empty">No loops yet. Upload one!</p>}
-            {posts.map(p => <PostCard key={p.id} post={p} />)}
+            {posts.map(p => <PostCard key={p.id} post={p} onAuthorClick={openProfile} />)}
           </div>
         )}
       </main>
     </div>
   );
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <AuthGate />
+    </AuthProvider>
+  );
+}
+
+function AuthGate() {
+  const { user } = useAuth();
+  return user ? <MainApp /> : <LoginScreen />;
 }
