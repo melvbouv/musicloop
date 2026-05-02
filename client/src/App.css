@@ -269,3 +269,146 @@ nav .logout-btn:hover { background: #7f1d1d33 !important; color: #fca5a5 !import
   border-radius: 8px;
   font-size: 0.85rem;
 }
+
+/* ── Collab & Side-by-side ───────────────────────────────────────────────── */
+
+.collab-section { margin-top: 8px; }
+
+.collab-header-row {
+  display: flex;
+  gap: 8px;
+}
+
+.rec-trigger {
+  background: #7c3aed22;
+  border-color: #7c3aed;
+  color: #a78bfa;
+}
+.rec-trigger:hover { background: #7c3aed44; }
+
+.collab-list {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.collab-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #1e1e2e;
+  border-radius: 6px;
+  padding: 8px 12px;
+  cursor: pointer;
+  font-size: 0.85rem;
+  transition: background 0.15s;
+}
+.collab-item:hover { background: #2a2a3e; }
+
+/* Shared overlay base */
+.sbs-overlay,
+.collab-recorder-overlay {
+  position: fixed;
+  inset: 0;
+  background: #000d;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 20px;
+}
+
+.sbs-close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  background: #333;
+  border: none;
+  color: #fff;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.sbs-videos {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  max-width: 800px;
+}
+
+.sbs-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+}
+
+.sbs-panel video {
+  width: 100%;
+  border-radius: 8px;
+  background: #111;
+  max-height: 60vh;
+  object-fit: cover;
+}
+
+.sbs-label {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #999;
+}
+
+.sbs-play-btn {
+  background: #7c3aed;
+  border: none;
+  color: #fff;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  font-size: 1.5rem;
+  cursor: pointer;
+}
+.sbs-play-btn:hover { background: #6d28d9; }
+
+.collab-recorder-overlay h3 {
+  font-size: 1rem;
+  color: #e2e8f0;
+}
+
+.collab-controls {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.rec-btn {
+  background: #dc2626;
+  border: none;
+  color: #fff;
+  padding: 10px 24px;
+  border-radius: 8px;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.rec-btn.stop { background: #374151; }
+.rec-btn:hover { opacity: 0.85; }
+.rec-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.countdown {
+  font-size: 5rem;
+  font-weight: 900;
+  color: #a78bfa;
+  animation: pulse 0.8s ease-in-out infinite alternate;
+}
+@keyframes pulse {
+  from { transform: scale(1); }
+  to   { transform: scale(1.15); }
+}

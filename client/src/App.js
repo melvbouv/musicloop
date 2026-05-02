@@ -316,6 +316,276 @@ function Comments({ postId }) {
   );
 }
 
+// ── Side-by-side player ───────────────────────────────────────────────────────
+
+function SideBySidePlayer({ originalSrc, collabSrc, onClose }) {
+  const origRef  = useRef(null);
+  const collabRef = useRef(null);
+  const [playing, setPlaying] = useState(false);
+
+  const syncPlay = () => {
+    const o = origRef.current;
+    const c = collabRef.current;
+    if (!o || !c) return;
+    // Seek collab to match original time before playing
+    c.currentTime = o.currentTime;
+    Promise.all([o.play(), c.play()]).catch(() => {});
+    setPlaying(true);
+  };
+
+  const syncPause = () => {
+    origRef.current?.pause();
+    collabRef.current?.pause();
+    setPlaying(false);
+  };
+
+  const toggle = () => playing ? syncPause() : syncPlay();
+
+  // Keep collab in sync if original drifts > 200ms
+  const handleTimeUpdate = () => {
+    const o = origRef.current;
+    const c = collabRef.current;
+    if (!o || !c || o.paused) return;
+    if (Math.abs(o.currentTime - c.currentTime) > 0.2) {
+      c.currentTime = o.currentTime;
+    }
+  };
+
+  return (
+    <div className="sbs-overlay">
+      <button className="sbs-close" onClick={onClose}>✕</button>
+      <div className="sbs-videos">
+        <div className="sbs-panel">
+          <span className="sbs-label">Original</span>
+          <video
+            ref={origRef}
+            src={originalSrc}
+            playsInline
+            loop
+            onTimeUpdate={handleTimeUpdate}
+            onEnded={syncPause}
+          />
+        </div>
+        <div className="sbs-panel">
+          <span className="sbs-label">Collab</span>
+          <video ref={collabRef} src={collabSrc} playsInline loop muted={false} />
+        </div>
+      </div>
+      <button className="sbs-play-btn" onClick={toggle}>
+        {playing ? '⏸' : '▶'}
+      </button>
+    </div>
+  );
+}
+
+// ── Collab recorder ───────────────────────────────────────────────────────────
+
+function CollabRecorder({ post, onClose, onUploaded }) {
+  const { user } = useAuth();
+  const origRef     = useRef(null);
+  const previewRef  = useRef(null);
+  const mediaRef    = useRef(null);  // MediaRecorder
+  const chunksRef   = useRef([]);
+  const streamRef   = useRef(null);
+
+  const [phase, setPhase]     = useState('idle'); // idle | countdown | recording | preview | uploading
+  const [blob, setBlob]       = useState(null);
+  const [error, setError]     = useState('');
+  const [countdown, setCountdown] = useState(3);
+
+  // Set up webcam preview on mount
+  useEffect(() => {
+    let stream;
+    (async () => {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+        streamRef.current = stream;
+        if (previewRef.current) {
+          previewRef.current.srcObject = stream;
+          previewRef.current.muted = true;
+          previewRef.current.play().catch(() => {});
+        }
+      } catch (e) {
+        setError('Camera/mic access denied: ' + e.message);
+      }
+    })();
+    return () => { stream?.getTracks().forEach(t => t.stop()); };
+  }, []);
+
+  const startCountdown = () => {
+    setPhase('countdown');
+    setCountdown(3);
+    let c = 3;
+    const iv = setInterval(() => {
+      c--;
+      setCountdown(c);
+      if (c <= 0) {
+        clearInterval(iv);
+        startRecording();
+      }
+    }, 1000);
+  };
+
+  const startRecording = () => {
+    const stream = streamRef.current;
+    if (!stream) return setError('No camera stream');
+    chunksRef.current = [];
+    const mr = new MediaRecorder(stream, { mimeType: getSupportedMimeType() });
+    mr.ondataavailable = (e) => { if (e.data.size > 0) chunksRef.current.push(e.data); };
+    mr.onstop = () => {
+      const b = new Blob(chunksRef.current, { type: mr.mimeType });
+      setBlob(b);
+      setPhase('preview');
+    };
+    mediaRef.current = mr;
+    mr.start(250);
+    origRef.current?.play().catch(() => {});
+    setPhase('recording');
+  };
+
+  const stopRecording = () => {
+    mediaRef.current?.stop();
+    origRef.current?.pause();
+    origRef.current && (origRef.current.currentTime = 0);
+  };
+
+  const upload = async () => {
+    if (!blob) return;
+    setPhase('uploading');
+    const ext = blob.type.includes('webm') ? 'webm' : 'mp4';
+    const fd = new FormData();
+    fd.append('video', blob, `collab.${ext}`);
+    if (user) fd.append('authorId', user.id);
+    try {
+      const res  = await fetch(`/api/posts/${post.id}/collabs`, { method: 'POST', body: fd });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Upload failed');
+      onUploaded(data);
+    } catch (e) {
+      setError(e.message);
+      setPhase('preview');
+    }
+  };
+
+  const originalSrc = `http://localhost:4000/uploads/${post.videoFile}`;
+
+  return (
+    <div className="collab-recorder-overlay">
+      <button className="sbs-close" onClick={onClose}>✕</button>
+      <h3>Record Collab — {post.title}</h3>
+      {error && <div className="error">{error}</div>}
+
+      <div className="sbs-videos">
+        <div className="sbs-panel">
+          <span className="sbs-label">Original</span>
+          <video ref={origRef} src={originalSrc} playsInline loop />
+        </div>
+        <div className="sbs-panel">
+          <span className="sbs-label">{phase === 'preview' ? 'Your take' : 'Your camera'}</span>
+          {phase === 'preview' && blob ? (
+            <video src={URL.createObjectURL(blob)} controls playsInline />
+          ) : (
+            <video ref={previewRef} playsInline muted autoPlay />
+          )}
+        </div>
+      </div>
+
+      {phase === 'countdown' && (
+        <div className="countdown">{countdown}</div>
+      )}
+
+      <div className="collab-controls">
+        {phase === 'idle' && (
+          <button className="rec-btn" onClick={startCountdown} disabled={!!error}>
+            ● Record
+          </button>
+        )}
+        {phase === 'recording' && (
+          <button className="rec-btn stop" onClick={stopRecording}>■ Stop</button>
+        )}
+        {phase === 'preview' && (
+          <>
+            <button onClick={() => { setPhase('idle'); setBlob(null); origRef.current && (origRef.current.currentTime = 0); }}>
+              Retake
+            </button>
+            <button className="rec-btn" onClick={upload}>Upload Collab</button>
+          </>
+        )}
+        {phase === 'uploading' && <span>Uploading…</span>}
+      </div>
+    </div>
+  );
+}
+
+function getSupportedMimeType() {
+  const types = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'];
+  return types.find(t => MediaRecorder.isTypeSupported(t)) || '';
+}
+
+// ── Collab list ───────────────────────────────────────────────────────────────
+
+function CollabList({ post }) {
+  const [collabs, setCollabs]   = useState([]);
+  const [open, setOpen]         = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [viewing, setViewing]   = useState(null); // collab object
+
+  const load = () =>
+    fetch(`/api/posts/${post.id}/collabs`)
+      .then(r => r.json())
+      .then(setCollabs);
+
+  useEffect(() => { if (open) load(); }, [open, post.id]);
+
+  const handleUploaded = (collab) => {
+    setRecording(false);
+    setCollabs(prev => [collab, ...prev]);
+    setOpen(true);
+  };
+
+  const originalSrc = `http://localhost:4000/uploads/${post.videoFile}`;
+
+  return (
+    <>
+      {recording && (
+        <CollabRecorder
+          post={post}
+          onClose={() => setRecording(false)}
+          onUploaded={handleUploaded}
+        />
+      )}
+      {viewing && (
+        <SideBySidePlayer
+          originalSrc={originalSrc}
+          collabSrc={`http://localhost:4000/uploads/${viewing.videoFile}`}
+          onClose={() => setViewing(null)}
+        />
+      )}
+      <div className="collab-section">
+        <div className="collab-header-row">
+          <button className="social-btn" onClick={() => setOpen(o => !o)}>
+            🎸 {collabs.length > 0 ? collabs.length : ''} Collabs
+          </button>
+          <button className="social-btn rec-trigger" onClick={() => setRecording(true)}>
+            + Collab
+          </button>
+        </div>
+        {open && (
+          <div className="collab-list">
+            {collabs.length === 0 && <p className="no-comments">No collabs yet.</p>}
+            {collabs.map(c => (
+              <div key={c.id} className="collab-item" onClick={() => setViewing(c)}>
+                <span>▶ {c.authorUsername || 'Anonymous'}</span>
+                <span className="ts">{new Date(c.createdAt).toLocaleDateString()}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
 // ── Post card ─────────────────────────────────────────────────────────────────
 
 function PostCard({ post, onAuthorClick }) {
@@ -355,6 +625,7 @@ function PostCard({ post, onAuthorClick }) {
           <LikeButton postId={post.id} />
           <Comments postId={post.id} />
         </div>
+        <CollabList post={post} />
       </div>
     </div>
   );
