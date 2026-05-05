@@ -8,16 +8,21 @@ const { v4: uuidv4 } = require('uuid');
 const app = express();
 const PORT = process.env.PORT || 4000;
 
-app.use(cors());
+const corsOrigins = process.env.CORS_ORIGIN
+  ? process.env.CORS_ORIGIN.split(',').map((s) => s.trim())
+  : true; // allow all in dev
+app.use(cors({ origin: corsOrigins }));
 app.use(express.json());
 
-const UPLOADS_DIR = path.join(__dirname, 'uploads');
+const UPLOADS_DIR = process.env.UPLOADS_DIR || path.join(__dirname, 'uploads');
 if (!fs.existsSync(UPLOADS_DIR)) fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 
 // ── Persistence helpers ──────────────────────────────────────────────────────
 
+const DATA_DIR = process.env.DATA_DIR || __dirname;
+
 function makeStore(filename) {
-  const file = path.join(__dirname, filename);
+  const file = path.join(DATA_DIR, filename);
   const load = () => {
     if (!fs.existsSync(file)) return [];
     return JSON.parse(fs.readFileSync(file, 'utf8'));

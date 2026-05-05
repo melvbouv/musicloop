@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef, createContext, useContext } from 'react';
 import './App.css';
 
-const API = '/api';
+const BASE_URL = process.env.REACT_APP_API_URL || '';
+const API = BASE_URL + '/api';
 
 const KEYS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B',
                'Cm', 'C#m', 'Dm', 'D#m', 'Em', 'Fm', 'F#m', 'Gm', 'G#m', 'Am', 'A#m', 'Bm'];
@@ -457,7 +458,7 @@ function CollabRecorder({ post, onClose, onUploaded }) {
     fd.append('video', blob, `collab.${ext}`);
     if (user) fd.append('authorId', user.id);
     try {
-      const res  = await fetch(`/api/posts/${post.id}/collabs`, { method: 'POST', body: fd });
+      const res  = await fetch(`${BASE_URL}/api/posts/${post.id}/collabs`, { method: 'POST', body: fd });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Upload failed');
       onUploaded(data);
@@ -467,7 +468,7 @@ function CollabRecorder({ post, onClose, onUploaded }) {
     }
   };
 
-  const originalSrc = `/uploads/${post.videoFile}`;
+  const originalSrc = `${BASE_URL}/uploads/${post.videoFile}`;
 
   return (
     <div className="collab-recorder-overlay">
@@ -531,7 +532,7 @@ function CollabList({ post }) {
   const [viewing, setViewing]   = useState(null); // collab object
 
   const load = () =>
-    fetch(`/api/posts/${post.id}/collabs`)
+    fetch(`${BASE_URL}/api/posts/${post.id}/collabs`)
       .then(r => r.json())
       .then(setCollabs);
 
@@ -543,7 +544,7 @@ function CollabList({ post }) {
     setOpen(true);
   };
 
-  const originalSrc = `/uploads/${post.videoFile}`;
+  const originalSrc = `${BASE_URL}/uploads/${post.videoFile}`;
 
   return (
     <>
@@ -557,7 +558,7 @@ function CollabList({ post }) {
       {viewing && (
         <SideBySidePlayer
           originalSrc={originalSrc}
-          collabSrc={`/uploads/${viewing.videoFile}`}
+          collabSrc={`${BASE_URL}/uploads/${viewing.videoFile}`}
           onClose={() => setViewing(null)}
         />
       )}
@@ -795,7 +796,7 @@ function PostCard({ post, onAuthorClick }) {
     else          { v.pause(); setPaused(true); }
   };
 
-  const videoSrc = `/uploads/${post.videoFile}`;
+  const videoSrc = `${BASE_URL}/uploads/${post.videoFile}`;
   const meta = post.metadata || {};
 
   return (

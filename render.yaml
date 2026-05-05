@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: musicloop-server
+    runtime: node
+    rootDir: server
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: PORT
+        value: 10000
+      - key: CORS_ORIGIN
+        sync: false   # set in Render dashboard: your Vercel frontend URL
+      - key: UPLOADS_DIR
+        value: /data/uploads
+      - key: DATA_DIR
+        value: /data
+    disk:
+      name: musicloop-data
+      mountPath: /data
+      sizeGB: 1
