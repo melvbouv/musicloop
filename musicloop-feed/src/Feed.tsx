@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { MusicPost } from './types';
+import type { MusicPost } from './types';
 import { generateMockPosts } from './mockData';
 import { PostCard } from './PostCard';
 import './Feed.css';

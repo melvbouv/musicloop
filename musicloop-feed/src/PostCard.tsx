@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { MusicPost } from './types';
+import type { MusicPost } from './types';
 import './PostCard.css';
 
 function formatCount(n: number): string {

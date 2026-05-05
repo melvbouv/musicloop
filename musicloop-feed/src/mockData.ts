@@ -1,4 +1,4 @@
-import { MusicPost } from './types';
+import type { MusicPost } from './types';
 
 const GENRES = ['Hip-Hop', 'Jazz', 'Lo-Fi', 'R&B', 'Indie', 'Electronic', 'Pop', 'Classical'];
 const KEYS = ['C maj', 'D min', 'E maj', 'F# min', 'G maj', 'A min', 'Bb maj', 'C# min'];
