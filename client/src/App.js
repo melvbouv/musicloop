@@ -467,7 +467,7 @@ function CollabRecorder({ post, onClose, onUploaded }) {
     }
   };
 
-  const originalSrc = `http://localhost:4000/uploads/${post.videoFile}`;
+  const originalSrc = `/uploads/${post.videoFile}`;
 
   return (
     <div className="collab-recorder-overlay">
@@ -543,7 +543,7 @@ function CollabList({ post }) {
     setOpen(true);
   };
 
-  const originalSrc = `http://localhost:4000/uploads/${post.videoFile}`;
+  const originalSrc = `/uploads/${post.videoFile}`;
 
   return (
     <>
@@ -557,7 +557,7 @@ function CollabList({ post }) {
       {viewing && (
         <SideBySidePlayer
           originalSrc={originalSrc}
-          collabSrc={`http://localhost:4000/uploads/${viewing.videoFile}`}
+          collabSrc={`/uploads/${viewing.videoFile}`}
           onClose={() => setViewing(null)}
         />
       )}
@@ -586,47 +586,111 @@ function CollabList({ post }) {
   );
 }
 
-// ── Post card ─────────────────────────────────────────────────────────────────
+// ── Post card (TikTok-style, full viewport, snap-scroll) ─────────────────────
 
 function PostCard({ post, onAuthorClick }) {
-  const videoRef = useRef(null);
-  const [playing, setPlaying] = useState(false);
+  const videoRef    = useRef(null);
+  const containerRef = useRef(null);
+  const [muted, setMuted]   = useState(true);
+  const [paused, setPaused] = useState(false);
 
-  const toggle = () => {
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        const v = videoRef.current;
+        if (!v) return;
+        if (entry.isIntersecting) {
+          v.play().catch(() => {});
+          setPaused(false);
+        } else {
+          v.pause();
+          v.currentTime = 0;
+          setPaused(true);
+        }
+      },
+      { threshold: 0.7 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const togglePause = () => {
     const v = videoRef.current;
     if (!v) return;
-    if (v.paused) { v.play(); setPlaying(true); }
-    else          { v.pause(); setPlaying(false); }
+    if (v.paused) { v.play(); setPaused(false); }
+    else          { v.pause(); setPaused(true); }
   };
 
-  const videoSrc = `http://localhost:4000/uploads/${post.videoFile}`;
+  const videoSrc = `/uploads/${post.videoFile}`;
+  const meta = post.metadata || {};
 
   return (
-    <div className="post-card">
-      <div className="video-wrap" onClick={toggle}>
-        <video ref={videoRef} src={videoSrc} loop playsInline onEnded={() => setPlaying(false)} />
-        {!playing && <div className="play-overlay">▶</div>}
-      </div>
-      <div className="post-info">
-        <div className="post-header">
-          <h3>{post.title}</h3>
+    <div className="post-card" ref={containerRef}>
+      <video
+        ref={videoRef}
+        className="post-video"
+        src={videoSrc}
+        loop
+        muted={muted}
+        playsInline
+        preload="metadata"
+        onClick={togglePause}
+      />
+
+      {paused && <div className="post-pause-icon">▶</div>}
+
+      <div className="post-overlay">
+        {/* Top: music metadata tags */}
+        <div className="post-metadata">
+          {meta.bpm    && <span className="meta-tag">{meta.bpm} BPM</span>}
+          {meta.key    && <span className="meta-tag">{meta.key}</span>}
+          {meta.genre  && <span className="meta-tag">{meta.genre}</span>}
+          {(meta.instruments || []).map(inst => (
+            <span key={inst} className="meta-tag meta-instrument">{inst}</span>
+          ))}
+        </div>
+
+        {/* Bottom-left: user info + title */}
+        <div className="post-info-overlay">
           {post.authorId && (
-            <div className="post-author-row">
-              <button className="author-link" onClick={() => onAuthorClick(post.authorId)}>
+            <div className="post-user">
+              <button className="author-link post-username" onClick={() => onAuthorClick(post.authorId)}>
                 @{post.authorUsername || post.authorId.slice(0, 8)}
               </button>
               <FollowButton targetUserId={post.authorId} />
             </div>
           )}
+          <p className="post-caption">{post.title}</p>
+          <button
+            className="mute-btn"
+            onClick={e => { e.stopPropagation(); setMuted(m => !m); }}
+          >
+            {muted ? '🔇 Tap to unmute' : '🔊'}
+          </button>
         </div>
-        <MetadataBadge meta={post.metadata} />
-        <p className="ts">{new Date(post.createdAt).toLocaleString()}</p>
-        <div className="social-row">
+
+        {/* Right side: action buttons */}
+        <div className="post-actions">
           <LikeButton postId={post.id} />
           <Comments postId={post.id} />
+          <CollabList post={post} />
         </div>
-        <CollabList post={post} />
       </div>
+    </div>
+  );
+}
+
+// ── TikTok feed ───────────────────────────────────────────────────────────────
+
+function TikTokFeed({ posts, onAuthorClick }) {
+  return (
+    <div className="tiktok-feed">
+      {posts.length === 0 && <p className="empty feed-empty">No loops yet. Upload one!</p>}
+      {posts.map(p => (
+        <PostCard key={p.id} post={p} onAuthorClick={onAuthorClick} />
+      ))}
     </div>
   );
 }
@@ -653,6 +717,7 @@ function ProfileView({ userId, onBack }) {
 
   return (
     <div className="profile-view">
+      <div className="profile-header-section">
       <button className="back-btn" onClick={onBack}>← Back</button>
       <div className="profile-header">
         <div className="profile-avatar">{profile.username[0].toUpperCase()}</div>
@@ -666,12 +731,11 @@ function ProfileView({ userId, onBack }) {
           {me && me.id !== userId && <FollowButton targetUserId={userId} />}
         </div>
       </div>
-      <div className="feed">
-        {posts.length === 0 && <p className="empty">No posts yet.</p>}
-        {posts.map(p => (
-          <PostCard key={p.id} post={{ ...p, authorUsername: profile.username }} onAuthorClick={() => {}} />
-        ))}
       </div>
+      <TikTokFeed
+        posts={posts.map(p => ({ ...p, authorUsername: profile.username }))}
+        onAuthorClick={() => {}}
+      />
     </div>
   );
 }
@@ -722,10 +786,7 @@ function MainApp() {
           <ProfileView userId={profileId} onBack={() => setView('feed')} />
         )}
         {view === 'feed' && (
-          <div className="feed">
-            {posts.length === 0 && <p className="empty">No loops yet. Upload one!</p>}
-            {posts.map(p => <PostCard key={p.id} post={p} onAuthorClick={openProfile} />)}
-          </div>
+          <TikTokFeed posts={posts} onAuthorClick={openProfile} />
         )}
       </main>
     </div>

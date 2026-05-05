@@ -10,19 +10,29 @@ body {
 .app {
   max-width: 480px;
   margin: 0 auto;
-  padding-bottom: 80px;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 header {
-  position: sticky;
-  top: 0;
+  position: relative;
   background: #0d0d0d;
   border-bottom: 1px solid #222;
-  padding: 12px 16px;
+  padding: 10px 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   z-index: 10;
+  flex-shrink: 0;
+}
+
+main {
+  flex: 1;
+  overflow: hidden;
+  position: relative;
+  min-height: 0;
 }
 
 header h1 { font-size: 1.3rem; letter-spacing: -0.5px; }
@@ -44,42 +54,159 @@ nav button.active, nav button:hover {
   border-color: #7c3aed;
 }
 
-/* Feed */
-.feed { padding: 12px; display: flex; flex-direction: column; gap: 16px; }
-.empty { text-align: center; color: #555; padding: 60px 0; }
-
-/* Post card */
-.post-card {
-  background: #1a1a1a;
-  border-radius: 12px;
-  overflow: hidden;
-  border: 1px solid #262626;
+/* TikTok snap-scroll feed */
+.tiktok-feed {
+  height: 100%;
+  overflow-y: scroll;
+  scroll-snap-type: y mandatory;
+  -webkit-overflow-scrolling: touch;
 }
 
-.video-wrap {
-  position: relative;
-  background: #000;
-  cursor: pointer;
-  aspect-ratio: 9/16;
-  max-height: 480px;
-  overflow: hidden;
+.feed-empty {
   display: flex;
   align-items: center;
   justify-content: center;
+  height: 100%;
+  color: #555;
 }
-.video-wrap video {
+
+.empty { text-align: center; color: #555; padding: 60px 0; }
+
+/* TikTok post card: full viewport slot */
+.post-card {
+  position: relative;
+  width: 100%;
+  height: calc(100vh - 45px);
+  background: #000;
+  overflow: hidden;
+  scroll-snap-align: start;
+  flex-shrink: 0;
+}
+
+.post-video {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
+  cursor: pointer;
 }
-.play-overlay {
+
+.post-pause-icon {
   position: absolute;
-  font-size: 3rem;
-  opacity: 0.7;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 4rem;
+  opacity: 0.6;
+  pointer-events: none;
   text-shadow: 0 2px 8px rgba(0,0,0,0.8);
+}
+
+/* Overlay gradient + layout */
+.post-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: linear-gradient(to bottom, transparent 35%, rgba(0,0,0,0.72) 100%);
   pointer-events: none;
 }
 
+/* Top: music metadata pills */
+.post-metadata {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 48px 16px 12px;
+  pointer-events: none;
+}
+
+.meta-tag {
+  background: rgba(0,0,0,0.55);
+  backdrop-filter: blur(4px);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255,255,255,0.2);
+  letter-spacing: 0.3px;
+}
+
+.meta-instrument {
+  background: rgba(139,92,246,0.5);
+  border-color: rgba(139,92,246,0.5);
+}
+
+/* Bottom-left: user + caption */
+.post-info-overlay {
+  padding: 12px 80px 20px 16px;
+  pointer-events: all;
+}
+
+.post-user {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.post-username {
+  color: #fff !important;
+  font-weight: 700;
+  font-size: 15px;
+}
+
+.post-caption {
+  color: rgba(255,255,255,0.9);
+  font-size: 14px;
+  margin: 0 0 6px;
+  line-height: 1.4;
+}
+
+.mute-btn {
+  background: rgba(0,0,0,0.4);
+  border: 1px solid rgba(255,255,255,0.25);
+  color: rgba(255,255,255,0.75);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+/* Right rail: action buttons */
+.post-actions {
+  position: absolute;
+  right: 10px;
+  bottom: 80px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  align-items: center;
+  pointer-events: all;
+}
+
+.post-actions .social-btn,
+.post-actions .like-btn,
+.post-actions .comment-toggle {
+  background: rgba(0,0,0,0.5);
+  border: 1px solid rgba(255,255,255,0.2);
+  color: #fff;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 0.8rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 52px;
+  text-align: center;
+}
+
+/* keep legacy .post-info used in profile feed */
 .post-info { padding: 12px 14px; }
 .post-info h3 { font-size: 1rem; margin-bottom: 8px; }
 
@@ -174,7 +301,13 @@ nav button.active, nav button:hover {
 }
 
 /* Profile */
-.profile-view { padding: 16px; }
+.profile-view {
+  height: 100%;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+.profile-header-section { padding: 16px; flex-shrink: 0; }
 .back-btn {
   background: none; border: none; color: #a78bfa; cursor: pointer;
   font-size: 0.9rem; padding: 0; margin-bottom: 16px; display: block;
@@ -201,6 +334,8 @@ nav .logout-btn:hover { background: #7f1d1d33 !important; color: #fca5a5 !import
   display: flex;
   flex-direction: column;
   gap: 14px;
+  height: 100%;
+  overflow-y: auto;
 }
 .upload-form h2 { font-size: 1.2rem; margin-bottom: 4px; }
 
