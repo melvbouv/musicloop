@@ -586,6 +586,178 @@ function CollabList({ post }) {
   );
 }
 
+// ── Notifications ─────────────────────────────────────────────────────────────
+
+function NotificationBell() {
+  const { user } = useAuth();
+  const [notifs, setNotifs] = useState([]);
+  const [open, setOpen]     = useState(false);
+
+  const load = () => {
+    if (!user) return;
+    fetch(`${API}/users/${user.id}/notifications`)
+      .then(r => r.json()).then(setNotifs).catch(() => {});
+  };
+
+  useEffect(() => { load(); }, [user]);
+
+  const unread = notifs.filter(n => !n.read).length;
+
+  const markRead = async () => {
+    if (!user) return;
+    await fetch(`${API}/users/${user.id}/notifications/read`, { method: 'POST' });
+    setNotifs(prev => prev.map(n => ({ ...n, read: true })));
+  };
+
+  const toggleOpen = () => {
+    if (!open) { load(); markRead(); }
+    setOpen(o => !o);
+  };
+
+  const label = (n) => {
+    const who = n.fromUsername || 'Someone';
+    if (n.type === 'new_follower') return `${who} followed you`;
+    if (n.type === 'post_liked')   return `${who} liked your post`;
+    if (n.type === 'new_collab')   return `${who} added a collab`;
+    return n.type;
+  };
+
+  if (!user) return null;
+
+  return (
+    <div className="notif-bell">
+      <button className="notif-btn" onClick={toggleOpen}>
+        🔔{unread > 0 && <span className="notif-badge">{unread}</span>}
+      </button>
+      {open && (
+        <div className="notif-dropdown">
+          {notifs.length === 0 && <div className="notif-empty">No notifications</div>}
+          {notifs.map(n => (
+            <div key={n.id} className={`notif-item${n.read ? '' : ' unread'}`}>
+              <span>{label(n)}</span>
+              <span className="notif-ts">{new Date(n.createdAt).toLocaleDateString()}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Explore / Search ──────────────────────────────────────────────────────────
+
+function ExplorePage({ onAuthorClick }) {
+  const [q, setQ]           = useState('');
+  const [genre, setGenre]   = useState('');
+  const [key, setKey]       = useState('');
+  const [bpmMin, setBpmMin] = useState('');
+  const [bpmMax, setBpmMax] = useState('');
+  const [results, setResults] = useState(null);
+  const [loading, setLoading] = useState(false);
+
+  const search = async (e) => {
+    e?.preventDefault();
+    setLoading(true);
+    const qs = new URLSearchParams({ q, genre, key, bpmMin, bpmMax }).toString();
+    const data = await fetch(`${API}/search?${qs}`).then(r => r.json()).catch(() => ({ posts: [], users: [] }));
+    setResults(data);
+    setLoading(false);
+  };
+
+  return (
+    <div className="explore-page">
+      <form className="explore-form" onSubmit={search}>
+        <input
+          className="explore-search"
+          value={q}
+          onChange={e => setQ(e.target.value)}
+          placeholder="Search loops, users, genres…"
+          autoFocus
+        />
+        <div className="explore-filters">
+          <select value={genre} onChange={e => setGenre(e.target.value)}>
+            <option value="">All genres</option>
+            {GENRES.map(g => <option key={g}>{g}</option>)}
+          </select>
+          <select value={key} onChange={e => setKey(e.target.value)}>
+            <option value="">All keys</option>
+            {KEYS.map(k => <option key={k}>{k}</option>)}
+          </select>
+          <input type="number" value={bpmMin} onChange={e => setBpmMin(e.target.value)} placeholder="BPM min" min="20" max="400" />
+          <input type="number" value={bpmMax} onChange={e => setBpmMax(e.target.value)} placeholder="BPM max" min="20" max="400" />
+          <button type="submit">Search</button>
+        </div>
+      </form>
+
+      {loading && <div className="explore-loading">Searching…</div>}
+
+      {results && (
+        <div className="explore-results">
+          {results.users && results.users.length > 0 && (
+            <section>
+              <h3 className="explore-section-title">Users</h3>
+              {results.users.map(u => (
+                <div key={u.id} className="explore-user-row" onClick={() => onAuthorClick(u.id)}>
+                  <span className="explore-avatar">{u.username[0].toUpperCase()}</span>
+                  <span>@{u.username}</span>
+                </div>
+              ))}
+            </section>
+          )}
+
+          <section>
+            <h3 className="explore-section-title">Loops ({results.posts.length})</h3>
+            {results.posts.length === 0 && <p className="explore-empty">No results</p>}
+            {results.posts.map(p => (
+              <div key={p.id} className="explore-post-row">
+                <div className="explore-post-info">
+                  <span className="explore-post-title">{p.title}</span>
+                  {p.authorUsername && (
+                    <button className="explore-author-link" onClick={() => onAuthorClick(p.authorId)}>
+                      @{p.authorUsername}
+                    </button>
+                  )}
+                </div>
+                <MetadataBadge meta={p.metadata || {}} />
+              </div>
+            ))}
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Feed filter bar ───────────────────────────────────────────────────────────
+
+function FeedFilterBar({ filters, onChange }) {
+  return (
+    <div className="feed-filter-bar">
+      <select value={filters.genre} onChange={e => onChange({ ...filters, genre: e.target.value })}>
+        <option value="">All genres</option>
+        {GENRES.map(g => <option key={g}>{g}</option>)}
+      </select>
+      <select value={filters.key} onChange={e => onChange({ ...filters, key: e.target.value })}>
+        <option value="">All keys</option>
+        {KEYS.map(k => <option key={k}>{k}</option>)}
+      </select>
+      <input
+        type="number" placeholder="BPM min" min="20" max="400"
+        value={filters.bpmMin}
+        onChange={e => onChange({ ...filters, bpmMin: e.target.value })}
+      />
+      <input
+        type="number" placeholder="BPM max" min="20" max="400"
+        value={filters.bpmMax}
+        onChange={e => onChange({ ...filters, bpmMax: e.target.value })}
+      />
+      {(filters.genre || filters.key || filters.bpmMin || filters.bpmMax) && (
+        <button className="filter-clear" onClick={() => onChange({ genre: '', key: '', bpmMin: '', bpmMax: '' })}>✕</button>
+      )}
+    </div>
+  );
+}
+
 // ── Post card (TikTok-style, full viewport, snap-scroll) ─────────────────────
 
 function PostCard({ post, onAuthorClick }) {
@@ -745,14 +917,13 @@ function ProfileView({ userId, onBack }) {
 function MainApp() {
   const { user, logout } = useAuth();
   const [posts, setPosts]         = useState([]);
-  const [view, setView]           = useState('feed'); // 'feed' | 'upload' | 'profile'
+  const [view, setView]           = useState('feed'); // 'feed' | 'upload' | 'profile' | 'explore'
   const [profileId, setProfileId] = useState(null);
+  const [filters, setFilters]     = useState({ genre: '', key: '', bpmMin: '', bpmMax: '' });
 
   const fetchPosts = async () => {
     const res  = await fetch(`${API}/posts`);
     const data = await res.json();
-    // Enrich posts with author username
-    const users = await fetch(`${API}/users/batch-noop`).catch(() => null);
     setPosts(data);
   };
 
@@ -768,14 +939,25 @@ function MainApp() {
     setView('profile');
   };
 
+  const filteredPosts = posts.filter(p => {
+    const m = p.metadata || {};
+    if (filters.genre && m.genre !== filters.genre) return false;
+    if (filters.key   && m.key   !== filters.key)   return false;
+    if (filters.bpmMin && m.bpm < parseInt(filters.bpmMin, 10)) return false;
+    if (filters.bpmMax && m.bpm > parseInt(filters.bpmMax, 10)) return false;
+    return true;
+  });
+
   return (
     <div className="app">
       <header>
         <h1>🎵 MusicLoop</h1>
         <nav>
           <button className={view === 'feed' ? 'active' : ''} onClick={() => setView('feed')}>Feed</button>
+          <button className={view === 'explore' ? 'active' : ''} onClick={() => setView('explore')}>Explore</button>
           <button className={view === 'upload' ? 'active' : ''} onClick={() => setView('upload')}>+ Upload</button>
           <button onClick={() => { user && openProfile(user.id); }}>@{user?.username}</button>
+          <NotificationBell />
           <button onClick={logout} className="logout-btn">Out</button>
         </nav>
       </header>
@@ -785,8 +967,12 @@ function MainApp() {
         {view === 'profile' && profileId && (
           <ProfileView userId={profileId} onBack={() => setView('feed')} />
         )}
+        {view === 'explore' && <ExplorePage onAuthorClick={openProfile} />}
         {view === 'feed' && (
-          <TikTokFeed posts={posts} onAuthorClick={openProfile} />
+          <div className="feed-wrapper">
+            <FeedFilterBar filters={filters} onChange={setFilters} />
+            <TikTokFeed posts={filteredPosts} onAuthorClick={openProfile} />
+          </div>
         )}
       </main>
     </div>

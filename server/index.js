@@ -32,6 +32,14 @@ const followsStore  = makeStore('follows.json');   // [{ followerId, followeeId 
 const likesStore    = makeStore('likes.json');      // [{ userId, postId }]
 const commentsStore = makeStore('comments.json');   // [{ id, userId, postId, text, createdAt }]
 const collabsStore  = makeStore('collabs.json');    // [{ id, postId, videoFile, authorId, createdAt }]
+const notifsStore   = makeStore('notifications.json'); // [{ id, userId, type, fromUserId, postId, read, createdAt }]
+
+function pushNotif(userId, type, extra = {}) {
+  if (!userId) return;
+  const notifs = notifsStore.load();
+  notifs.unshift({ id: uuidv4(), userId, type, read: false, createdAt: new Date().toISOString(), ...extra });
+  notifsStore.save(notifs);
+}
 
 // ── Video upload ─────────────────────────────────────────────────────────────
 
@@ -142,6 +150,7 @@ app.post('/api/follows', (req, res) => {
   if (!exists) {
     follows.push({ followerId, followeeId });
     followsStore.save(follows);
+    pushNotif(followeeId, 'new_follower', { fromUserId: followerId });
   }
 
   const count = follows.filter((f) => f.followeeId === followeeId).length + (exists ? 0 : 1);
@@ -183,6 +192,9 @@ app.post('/api/posts/:id/likes', (req, res) => {
   if (!exists) {
     likes.push({ userId, postId: req.params.id });
     likesStore.save(likes);
+    const post = postsStore.load().find((p) => p.id === req.params.id);
+    if (post && post.authorId && post.authorId !== userId)
+      pushNotif(post.authorId, 'post_liked', { fromUserId: userId, postId: req.params.id });
   }
   const count = likes.filter((l) => l.postId === req.params.id).length + (exists ? 0 : 1);
   res.json({ liked: true, likeCount: count });
@@ -274,6 +286,9 @@ app.post('/api/posts/:id/collabs', upload.single('video'), (req, res) => {
   collabs.push(collab);
   collabsStore.save(collabs);
 
+  if (post.authorId && post.authorId !== collab.authorId)
+    pushNotif(post.authorId, 'new_collab', { fromUserId: collab.authorId, postId: post.id });
+
   res.status(201).json(collab);
 });
 
@@ -285,6 +300,66 @@ app.get('/api/posts/:id/collabs', (req, res) => {
     authorUsername: users.find((u) => u.id === c.authorId)?.username || null,
   }));
   res.json(enriched.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)));
+});
+
+// ── Notifications ─────────────────────────────────────────────────────────────
+
+app.get('/api/users/:id/notifications', (req, res) => {
+  const notifs = notifsStore.load().filter((n) => n.userId === req.params.id);
+  const users  = usersStore.load();
+  const enriched = notifs.map((n) => ({
+    ...n,
+    fromUsername: users.find((u) => u.id === n.fromUserId)?.username || null,
+  }));
+  res.json(enriched);
+});
+
+app.post('/api/users/:id/notifications/read', (req, res) => {
+  const notifs = notifsStore.load();
+  const updated = notifs.map((n) =>
+    n.userId === req.params.id ? { ...n, read: true } : n
+  );
+  notifsStore.save(updated);
+  res.json({ ok: true });
+});
+
+// ── Search ────────────────────────────────────────────────────────────────────
+
+app.get('/api/search', (req, res) => {
+  const { q = '', genre = '', key = '', bpmMin, bpmMax } = req.query;
+  const qLower = q.toLowerCase().trim();
+
+  const posts = postsStore.load();
+  const users = usersStore.load();
+
+  const userMap = Object.fromEntries(users.map((u) => [u.id, u.username]));
+
+  let results = posts.map((p) => ({
+    ...p,
+    authorUsername: userMap[p.authorId] || null,
+  }));
+
+  // Filter by username match if q looks like a username query
+  if (qLower) {
+    results = results.filter((p) => {
+      const title  = (p.title || '').toLowerCase();
+      const author = (p.authorUsername || '').toLowerCase();
+      const g      = (p.metadata?.genre || '').toLowerCase();
+      return title.includes(qLower) || author.includes(qLower) || g.includes(qLower);
+    });
+  }
+
+  if (genre) results = results.filter((p) => p.metadata?.genre?.toLowerCase() === genre.toLowerCase());
+  if (key)   results = results.filter((p) => p.metadata?.key === key);
+  if (bpmMin) results = results.filter((p) => (p.metadata?.bpm || 0) >= parseInt(bpmMin, 10));
+  if (bpmMax) results = results.filter((p) => (p.metadata?.bpm || 0) <= parseInt(bpmMax, 10));
+
+  // Also search users by username
+  const matchedUsers = qLower
+    ? users.filter((u) => u.username.toLowerCase().includes(qLower))
+    : [];
+
+  res.json({ posts: results, users: matchedUsers });
 });
 
 // ── Static ────────────────────────────────────────────────────────────────────

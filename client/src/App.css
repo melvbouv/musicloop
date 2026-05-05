@@ -547,3 +547,220 @@ nav .logout-btn:hover { background: #7f1d1d33 !important; color: #fca5a5 !import
   from { transform: scale(1); }
   to   { transform: scale(1.15); }
 }
+
+/* ── Notifications ─────────────────────────────────────────────────────────── */
+
+.notif-bell { position: relative; }
+
+.notif-btn {
+  background: #1a1a1a;
+  border: 1px solid #333;
+  border-radius: 20px;
+  padding: 6px 10px;
+  color: #aaa;
+  cursor: pointer;
+  font-size: 0.9rem;
+  position: relative;
+}
+
+.notif-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  background: #dc2626;
+  color: #fff;
+  font-size: 0.65rem;
+  font-weight: 700;
+  border-radius: 10px;
+  padding: 1px 5px;
+  min-width: 16px;
+  text-align: center;
+}
+
+.notif-dropdown {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  background: #1a1a1a;
+  border: 1px solid #333;
+  border-radius: 8px;
+  width: 260px;
+  max-height: 320px;
+  overflow-y: auto;
+  z-index: 100;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+}
+
+.notif-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 14px;
+  font-size: 0.82rem;
+  color: #999;
+  border-bottom: 1px solid #222;
+  gap: 8px;
+}
+.notif-item.unread { color: #f0f0f0; background: #1e1233; }
+.notif-ts { font-size: 0.72rem; color: #555; white-space: nowrap; flex-shrink: 0; }
+.notif-empty { padding: 16px; color: #555; text-align: center; font-size: 0.85rem; }
+
+/* ── Feed filter bar ──────────────────────────────────────────────────────── */
+
+.feed-filter-bar {
+  display: flex;
+  gap: 6px;
+  padding: 8px 12px;
+  background: #111;
+  border-bottom: 1px solid #222;
+  overflow-x: auto;
+  flex-shrink: 0;
+  z-index: 5;
+}
+
+.feed-filter-bar select,
+.feed-filter-bar input {
+  background: #1a1a1a;
+  border: 1px solid #333;
+  color: #ccc;
+  border-radius: 14px;
+  padding: 4px 10px;
+  font-size: 0.78rem;
+  white-space: nowrap;
+  min-width: 80px;
+  max-width: 120px;
+}
+
+.filter-clear {
+  background: #333;
+  border: none;
+  color: #ccc;
+  border-radius: 14px;
+  padding: 4px 10px;
+  cursor: pointer;
+  font-size: 0.78rem;
+}
+
+/* ── Explore page ─────────────────────────────────────────────────────────── */
+
+.explore-page {
+  height: 100%;
+  overflow-y: auto;
+  padding: 16px;
+}
+
+.explore-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.explore-search {
+  background: #1a1a1a;
+  border: 1px solid #444;
+  color: #f0f0f0;
+  border-radius: 24px;
+  padding: 10px 16px;
+  font-size: 1rem;
+  width: 100%;
+}
+.explore-search:focus { outline: none; border-color: #7c3aed; }
+
+.explore-filters {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.explore-filters select,
+.explore-filters input[type="number"] {
+  background: #1a1a1a;
+  border: 1px solid #333;
+  color: #ccc;
+  border-radius: 14px;
+  padding: 5px 10px;
+  font-size: 0.8rem;
+  min-width: 80px;
+  max-width: 110px;
+}
+
+.explore-filters button {
+  background: #7c3aed;
+  border: none;
+  color: #fff;
+  border-radius: 14px;
+  padding: 5px 14px;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.explore-section-title {
+  font-size: 0.85rem;
+  color: #888;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin: 16px 0 8px;
+}
+
+.explore-user-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid #1e1e1e;
+  cursor: pointer;
+  color: #e0e0e0;
+}
+.explore-user-row:hover { color: #a78bfa; }
+
+.explore-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #7c3aed;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 0.9rem;
+  flex-shrink: 0;
+}
+
+.explore-post-row {
+  padding: 10px 0;
+  border-bottom: 1px solid #1e1e1e;
+}
+
+.explore-post-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.explore-post-title { font-size: 0.9rem; color: #e0e0e0; }
+
+.explore-author-link {
+  background: none;
+  border: none;
+  color: #7c3aed;
+  cursor: pointer;
+  font-size: 0.8rem;
+  padding: 0;
+}
+
+.explore-empty { color: #555; font-size: 0.85rem; padding: 12px 0; }
+.explore-loading { color: #888; padding: 16px 0; }
+
+/* make main scrollable for non-feed views */
+.app main { display: flex; flex-direction: column; }
+
+.feed-wrapper {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+.feed-wrapper .tiktok-feed { flex: 1; min-height: 0; }
