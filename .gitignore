@@ -5,3 +5,4 @@ server/uploads/
 server/posts.json
 client/build/
 .env
+.vercel
